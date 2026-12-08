@@ -136,3 +136,210 @@
     flex-direction: column;
   }
 }
+
+
+/* Выбор ресурса в календаре */
+
+.calendar-resource-select {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  max-width: 420px;
+  margin: 25px 0;
+}
+
+.calendar-resource-select label {
+  font-size: 14px;
+  font-weight: 600;
+  color: #333;
+}
+
+.calendar-resource-select select {
+  width: 100%;
+  padding: 13px 15px;
+  border: 1px solid #dedede;
+  border-radius: 9px;
+  background: #fff;
+  color: #333;
+  font-size: 15px;
+  cursor: pointer;
+  outline: none;
+}
+
+.calendar-resource-select select:focus {
+  border-color: #777;
+}
+
+
+.show-calendar-button {
+  background: #172d4b;
+  color: #ffffff;
+  border: none;
+  border-radius: 9px;
+  padding: 14px 25px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.show-calendar-button:hover {
+  background: #29476b;
+}
+
+
+.calendar-hint {
+  color: #718096;
+  font-size: 14px;
+  margin-bottom: 15px;
+}
+
+.calendar-container .fc-highlight {
+  background: rgba(66, 107, 158, 0.25);
+}
+
+.calendar-selection-message {
+  color: #b54747;
+  font-size: 14px;
+  margin-top: 12px;
+}
+
+
+/* Расположение календаря и панели бронирования */
+
+.calendar-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 20px;
+  align-items: start;
+}
+
+.calendar-layout .calendar-container {
+  min-width: 0;
+}
+
+/* Правая панель */
+
+.booking-summary {
+  background: #ffffff;
+  padding: 22px;
+  border-radius: 12px;
+  box-shadow: 0 3px 15px rgba(23, 45, 75, 0.07);
+  position: sticky;
+  top: 20px;
+}
+
+.booking-summary-heading {
+  margin-bottom: 25px;
+}
+
+.booking-summary-heading h2 {
+  color: #172d4b;
+  font-size: 20px;
+  margin-top: 7px;
+}
+
+.booking-summary-item {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 15px 0;
+  border-bottom: 1px solid #edf0f4;
+}
+
+.booking-summary-item span,
+.booking-summary-duration span {
+  color: #718096;
+  font-size: 13px;
+}
+
+.booking-summary-item strong {
+  color: #172d4b;
+  font-size: 15px;
+}
+
+.booking-summary-item .booking-summary-time {
+  font-size: 19px;
+  color: #426b9e;
+}
+
+.booking-summary-duration {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #f3f6fa;
+  padding: 13px;
+  border-radius: 8px;
+  margin: 18px 0;
+}
+
+.booking-summary-duration strong {
+  color: #172d4b;
+}
+
+.booking-summary-button {
+  width: 100%;
+  padding: 13px;
+  border: none;
+  border-radius: 8px;
+  background: #172d4b;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.booking-summary-button:hover {
+  background: #29476b;
+}
+
+.booking-summary-reset {
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px;
+  background: transparent;
+  border: none;
+  color: #718096;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.booking-summary-reset:hover {
+  color: #172d4b;
+}
+
+/* Адаптация для небольших экранов */
+
+@media (max-width: 1050px) {
+  .calendar-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .booking-summary {
+    position: static;
+  }
+}
+
+
+/* Подсветка выбранного времени */
+
+.calendar-container .fc-bg-event {
+  opacity: 0.8;
+}
+
+.calendar-container .fc-bg-event .fc-event-title {
+  color: #172d4b;
+}
+
+/* Подсветка конкретного времени под курсором */
+.calendar-container .calendar-hover-indicator {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background-color: rgba(46, 160, 90, 0.30);
+  border: 1px solid #2ea05a;
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 10;
+  box-sizing: border-box;
+}

@@ -1,8 +1,10 @@
 
 import { useState } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import "../styles/booking.css";
+
+const STORAGE_KEY = "spaceBookings";
 
 const resources = [
   { id: 1, name: "Рабочее место №1", capacity: 1 },
@@ -11,6 +13,45 @@ const resources = [
   { id: 4, name: "Переговорная «Орион»", capacity: 10 },
   { id: 5, name: "Конференц-зал", capacity: 30 },
   { id: 6, name: "Лекционный зал", capacity: 50 },
+];
+
+const initialBookings = [
+  {
+    id: 1,
+    resource: "Рабочее место №1",
+    date: "2026-12-09",
+    startTime: "10:00",
+    endTime: "12:00",
+    status: "confirmed",
+    comment: "",
+  },
+  {
+    id: 2,
+    resource: "Переговорная «Сириус»",
+    date: "2026-12-10",
+    startTime: "13:00",
+    endTime: "15:00",
+    status: "pending",
+    comment: "Нужен проектор",
+  },
+  {
+    id: 3,
+    resource: "Конференц-зал",
+    date: "2026-12-11",
+    startTime: "11:00",
+    endTime: "14:00",
+    status: "confirmed",
+    comment: "",
+  },
+  {
+    id: 4,
+    resource: "Переговорная «Орион»",
+    date: "2026-12-05",
+    startTime: "09:00",
+    endTime: "11:00",
+    status: "cancelled",
+    comment: "",
+  },
 ];
 
 const timeOptions = [];
@@ -65,20 +106,42 @@ function parseDate(value) {
   return `${year}-${month}-${day}`;
 }
 
+function getSavedBookings() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+
+    if (saved) {
+      const parsed = JSON.parse(saved);
+
+      if (Array.isArray(parsed)) {
+        return parsed;
+      }
+    }
+  } catch (error) {
+    console.error("Не удалось прочитать бронирования:", error);
+  }
+
+  return initialBookings;
+}
+
 function Booking() {
   const location = useLocation();
+  const navigate = useNavigate();
 
-  const [resource, setResource] = useState(
-    location.state?.resource?.id?.toString() || ""
-  );
+  const incomingResource = location.state?.resource;
 
-  const [date, setDate] = useState(
-    location.state?.date || getToday()
-  );
+  const initialResource =
+    resources.find((item) => item.name === incomingResource)?.id.toString() || "";
 
-  const [dateDisplay, setDateDisplay] = useState(
-    formatDate(location.state?.date || getToday())
-  );
+  const incomingDate = location.state?.date || getToday();
+
+  const initialDate = /^\d{4}-\d{2}-\d{2}$/.test(incomingDate)
+    ? incomingDate
+    : getToday();
+
+  const [resource, setResource] = useState(initialResource);
+  const [date, setDate] = useState(initialDate);
+  const [dateDisplay, setDateDisplay] = useState(formatDate(initialDate));
 
   const [startTime, setStartTime] = useState(
     location.state?.startTime || "09:00"
@@ -90,7 +153,6 @@ function Booking() {
 
   const [comment, setComment] = useState("");
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState(false);
 
   const selectedResource = resources.find(
     (item) => item.id === Number(resource)
@@ -100,7 +162,6 @@ function Booking() {
     event.preventDefault();
 
     setError("");
-    setSuccess(false);
 
     if (!resource || !date || !startTime || !endTime) {
       setError("Заполните все обязательные поля.");
@@ -122,7 +183,29 @@ function Booking() {
       return;
     }
 
-    setSuccess(true);
+    const currentBookings = getSavedBookings();
+
+    const newBooking = {
+      id: Date.now(),
+      resource: selectedResource.name,
+      date,
+      startTime,
+      endTime,
+      status: "pending",
+      comment: comment.trim(),
+    };
+
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify([...currentBookings, newBooking])
+      );
+
+      navigate("/my-bookings");
+    } catch (storageError) {
+      console.error("Не удалось сохранить бронирование:", storageError);
+      setError("Не удалось сохранить бронирование. Попробуйте ещё раз.");
+    }
   }
 
   return (
@@ -148,10 +231,7 @@ function Booking() {
               <select
                 id="booking-resource"
                 value={resource}
-                onChange={(event) => {
-                  setResource(event.target.value);
-                  setSuccess(false);
-                }}
+                onChange={(event) => setResource(event.target.value)}
                 required
               >
                 <option value="">Выберите ресурс</option>
@@ -203,7 +283,6 @@ function Booking() {
 
                   setDateDisplay(formatted);
                   setDate(parseDate(formatted));
-                  setSuccess(false);
                 }}
                 required
               />
@@ -218,10 +297,7 @@ function Booking() {
                 <select
                   id="booking-start"
                   value={startTime}
-                  onChange={(event) => {
-                    setStartTime(event.target.value);
-                    setSuccess(false);
-                  }}
+                  onChange={(event) => setStartTime(event.target.value)}
                   required
                 >
                   <option value="">Выберите время</option>
@@ -242,10 +318,7 @@ function Booking() {
                 <select
                   id="booking-end"
                   value={endTime}
-                  onChange={(event) => {
-                    setEndTime(event.target.value);
-                    setSuccess(false);
-                  }}
+                  onChange={(event) => setEndTime(event.target.value)}
                   required
                 >
                   <option value="">Выберите время</option>
@@ -272,10 +345,7 @@ function Booking() {
                 id="booking-comment"
                 placeholder="Например, необходим проектор или дополнительное оборудование..."
                 value={comment}
-                onChange={(event) => {
-                  setComment(event.target.value);
-                  setSuccess(false);
-                }}
+                onChange={(event) => setComment(event.target.value)}
                 rows="4"
               />
             </div>
@@ -284,28 +354,6 @@ function Booking() {
           {error && (
             <div className="booking-error">
               {error}
-            </div>
-          )}
-
-          {success && (
-            <div className="booking-success">
-              <h3>Заявка оформлена!</h3>
-
-              <p>
-                Ресурс: {selectedResource?.name}
-              </p>
-
-              <p>
-                Дата: {dateDisplay}
-              </p>
-
-              <p>
-                Время: {startTime} — {endTime}
-              </p>
-
-              <p>
-                Это демонстрационное подтверждение. Бронь пока не сохранена в базе данных.
-              </p>
             </div>
           )}
 

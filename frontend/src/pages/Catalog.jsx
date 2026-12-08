@@ -1,59 +1,53 @@
 
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import "../styles/catalog.css";
 
-// Временные тестовые данные.
-// Позже заменим их загрузкой с backend.
 const resources = [
   {
     id: 1,
     name: "Рабочее место №1",
     type: "Рабочее место",
     capacity: 1,
-    available: true,
   },
   {
     id: 2,
     name: "Рабочее место №2",
     type: "Рабочее место",
     capacity: 1,
-    available: false,
   },
   {
     id: 3,
     name: "Переговорная «Сириус»",
     type: "Переговорная",
     capacity: 6,
-    available: true,
   },
   {
     id: 4,
     name: "Переговорная «Орион»",
     type: "Переговорная",
     capacity: 10,
-    available: true,
   },
   {
     id: 5,
     name: "Конференц-зал",
     type: "Зал",
     capacity: 30,
-    available: false,
   },
   {
     id: 6,
     name: "Лекционный зал",
     type: "Зал",
     capacity: 50,
-    available: true,
   },
 ];
 
 function Catalog() {
+  const navigate = useNavigate();
+
   const [search, setSearch] = useState("");
   const [selectedType, setSelectedType] = useState("Все");
   const [minCapacity, setMinCapacity] = useState("");
-  const [availability, setAvailability] = useState("Все");
 
   const filteredResources = resources.filter((resource) => {
     const matchesSearch = resource.name
@@ -66,18 +60,14 @@ function Catalog() {
     const matchesCapacity =
       minCapacity === "" || resource.capacity >= Number(minCapacity);
 
-    const matchesAvailability =
-      availability === "Все" ||
-      (availability === "Доступны" && resource.available) ||
-      (availability === "Недоступны" && !resource.available);
-
-    return (
-      matchesSearch &&
-      matchesType &&
-      matchesCapacity &&
-      matchesAvailability
-    );
+    return matchesSearch && matchesType && matchesCapacity;
   });
+
+  function handleSelectResource(resource) {
+    navigate("/calendar", {
+      state: { resource: resource.name },
+    });
+  }
 
   return (
     <div className="catalog-page">
@@ -133,19 +123,6 @@ function Catalog() {
             onChange={(event) => setMinCapacity(event.target.value)}
           />
         </div>
-
-        <div className="filter-field">
-          <label htmlFor="resource-availability">Доступность</label>
-          <select
-            id="resource-availability"
-            value={availability}
-            onChange={(event) => setAvailability(event.target.value)}
-          >
-            <option value="Все">Все ресурсы</option>
-            <option value="Доступны">Доступные</option>
-            <option value="Недоступны">Недоступные</option>
-          </select>
-        </div>
       </div>
 
       <div className="resource-grid">
@@ -154,33 +131,19 @@ function Catalog() {
             <article className="resource-card" key={resource.id}>
               <div className="resource-card-top">
                 <span className="resource-type">{resource.type}</span>
-
-                <span
-                  className={
-                    resource.available
-                      ? "availability available"
-                      : "availability unavailable"
-                  }
-                >
-                  {resource.available ? "Доступно" : "Занято"}
-                </span>
               </div>
 
               <h2>{resource.name}</h2>
 
               <p className="resource-capacity">
-                Вместимость: {resource.capacity}{" "}
-                {resource.capacity === 1 ? "человек" : "человек"}
+                Вместимость: {resource.capacity} человек
               </p>
 
               <button
                 className="resource-button"
-                disabled={!resource.available}
-                onClick={() =>
-                  alert(`Вы выбрали ресурс: ${resource.name}`)
-                }
+                onClick={() => handleSelectResource(resource)}
               >
-                {resource.available ? "Выбрать ресурс" : "Недоступно"}
+                Выбрать ресурс
               </button>
             </article>
           ))

@@ -1,9 +1,9 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import "../styles/my-bookings.css";
 
-// Демонстрационные данные.
-// Позже заменим их данными с backend.
+const STORAGE_KEY = "spaceBookings";
+
 const initialBookings = [
   {
     id: 1,
@@ -54,9 +54,38 @@ function formatDate(date) {
   return `${day}.${month}.${year}`;
 }
 
+function getSavedBookings() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+
+    if (saved) {
+      const parsed = JSON.parse(saved);
+
+      if (Array.isArray(parsed)) {
+        return parsed;
+      }
+    }
+  } catch (error) {
+    console.error("Не удалось прочитать бронирования:", error);
+  }
+
+  return initialBookings;
+}
+
 function MyBookings() {
-  const [bookings, setBookings] = useState(initialBookings);
+  const [bookings, setBookings] = useState(getSavedBookings);
   const [filter, setFilter] = useState("all");
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(bookings)
+      );
+    } catch (error) {
+      console.error("Не удалось сохранить бронирования:", error);
+    }
+  }, [bookings]);
 
   function cancelBooking(id) {
     const confirmed = window.confirm(
@@ -117,7 +146,9 @@ function MyBookings() {
               <div className="booking-card-main">
                 <div className="booking-card-title">
                   <div>
-                    <p className="booking-card-label">ЗАБРОНИРОВАННЫЙ РЕСУРС</p>
+                    <p className="booking-card-label">
+                      ЗАБРОНИРОВАННЫЙ РЕСУРС
+                    </p>
                     <h3>{booking.resource}</h3>
                   </div>
 

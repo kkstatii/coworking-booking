@@ -1,20 +1,24 @@
-import { Link, Outlet } from "react-router-dom";
+
+import { NavLink, Outlet, Link } from "react-router-dom";
 
 function MainLayout() {
   return (
     <div>
-      <header>
-        <h2>Coworking Space</h2>
+      <header className="header">
+        <Link to="/catalog" className="logo">
+          SPACE.
+        </Link>
 
-        <nav>
-          <Link to="/catalog">Каталог</Link>{" | "}
-          <Link to="/calendar">Календарь</Link>{" | "}
-          <Link to="/my-bookings">Мои бронирования</Link>{" | "}
-          <Link to="/profile">Профиль</Link>
+        <nav className="navigation">
+          <NavLink to="/catalog">Каталог</NavLink>
+          <NavLink to="/calendar">Календарь</NavLink>
+          <NavLink to="/booking">Бронирование</NavLink>
+          <NavLink to="/my-bookings">Мои бронирования</NavLink>
+          <NavLink to="/profile">Профиль</NavLink>
         </nav>
       </header>
 
-      <main>
+      <main className="main-content">
         <Outlet />
       </main>
     </div>

@@ -10,14 +10,12 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@fullcalendar/daygrid": "^6.1.22",
-    "@fullcalendar/interaction": "^6.1.22",
     "@fullcalendar/react": "^7.1.5",
-    "@fullcalendar/timegrid": "^6.1.22",
     "axios": "^1.22.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.7"
+    "react-router-dom": "^7.18.7",
+    "temporal-polyfill": "^1.0.9"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

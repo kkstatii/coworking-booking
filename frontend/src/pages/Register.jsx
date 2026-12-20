@@ -1,23 +1,22 @@
-
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
+import api from "../api/axios";
 import "../styles/auth.css";
 
 function Register() {
   const navigate = useNavigate();
 
   const [formData, setFormData] = useState({
+    username: "",
     firstName: "",
-    lastName: "",
-    email: "",
-    phone: "",
     password: "",
     confirmPassword: "",
   });
 
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
 
   function handleChange(event) {
     const { name, value } = event.target;
@@ -30,25 +29,46 @@ function Register() {
     setError("");
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
     setError("");
-
-    if (formData.password.length < 6) {
-      setError("Пароль должен содержать не менее 6 символов.");
-      return;
-    }
 
     if (formData.password !== formData.confirmPassword) {
       setError("Пароли не совпадают.");
       return;
     }
 
-    // Демонстрационная регистрация.
-    // Позже здесь будет запрос к backend.
-    alert("Регистрация успешно завершена! Теперь войдите в систему.");
+    try {
+      setIsLoading(true);
 
-    navigate("/login");
+      const response = await api.post("auth/register/", {
+        username: formData.username.trim(),
+        first_name: formData.firstName.trim(),
+        password: formData.password,
+      });
+
+      localStorage.setItem("token", response.data.token);
+      localStorage.setItem("user", JSON.stringify(response.data.user));
+
+      navigate("/catalog");
+    } catch (error) {
+      const data = error.response?.data;
+
+      if (data?.detail) {
+        setError(data.detail);
+      } else if (data && typeof data === "object") {
+        const firstError = Object.values(data).flat()[0];
+        setError(
+          typeof firstError === "string"
+            ? firstError
+            : "Не удалось зарегистрироваться. Проверьте введённые данные."
+        );
+      } else {
+        setError("Не удалось подключиться к серверу. Попробуйте позже.");
+      }
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   return (
@@ -67,9 +87,26 @@ function Register() {
         <form className="auth-form" onSubmit={handleSubmit}>
           <div className="register-fields-row">
             <div className="auth-field">
+              <label htmlFor="register-username">
+                Логин <span className="required-star">*</span>
+              </label>
+
+              <input
+                id="register-username"
+                name="username"
+                value={formData.username}
+                onChange={handleChange}
+                placeholder="Придумайте логин"
+                autoComplete="username"
+                required
+              />
+            </div>
+
+            <div className="auth-field">
               <label htmlFor="register-firstName">
                 Имя <span className="required-star">*</span>
               </label>
+
               <input
                 id="register-firstName"
                 name="firstName"
@@ -80,59 +117,13 @@ function Register() {
                 required
               />
             </div>
-
-            <div className="auth-field">
-              <label htmlFor="register-lastName">
-                Фамилия <span className="required-star">*</span>
-              </label>
-              <input
-                id="register-lastName"
-                name="lastName"
-                value={formData.lastName}
-                onChange={handleChange}
-                placeholder="Ваша фамилия"
-                autoComplete="family-name"
-                required
-              />
-            </div>
-          </div>
-
-          <div className="auth-field">
-            <label htmlFor="register-email">
-              Электронная почта <span className="required-star">*</span>
-            </label>
-            <input
-              id="register-email"
-              type="email"
-              name="email"
-              value={formData.email}
-              onChange={handleChange}
-              placeholder="example@mail.com"
-              autoComplete="email"
-              required
-            />
-          </div>
-
-          <div className="auth-field">
-            <label htmlFor="register-phone">
-              Телефон <span className="required-star">*</span>
-            </label>
-            <input
-              id="register-phone"
-              type="tel"
-              name="phone"
-              value={formData.phone}
-              onChange={handleChange}
-              placeholder="+7 (900) 123-45-67"
-              autoComplete="tel"
-              required
-            />
           </div>
 
           <div className="auth-field">
             <label htmlFor="register-password">
               Пароль <span className="required-star">*</span>
             </label>
+
             <div className="password-wrapper">
               <input
                 id="register-password"
@@ -140,7 +131,7 @@ function Register() {
                 name="password"
                 value={formData.password}
                 onChange={handleChange}
-                placeholder="Не менее 6 символов"
+                placeholder="Не менее 8 символов"
                 autoComplete="new-password"
                 required
               />
@@ -159,6 +150,7 @@ function Register() {
             <label htmlFor="register-confirmPassword">
               Повторите пароль <span className="required-star">*</span>
             </label>
+
             <input
               id="register-confirmPassword"
               type={showPassword ? "text" : "password"}
@@ -173,8 +165,12 @@ function Register() {
 
           {error && <div className="auth-error">{error}</div>}
 
-          <button type="submit" className="auth-submit">
-            Создать аккаунт
+          <button
+            type="submit"
+            className="auth-submit"
+            disabled={isLoading}
+          >
+            {isLoading ? "Регистрация..." : "Создать аккаунт"}
           </button>
         </form>
 

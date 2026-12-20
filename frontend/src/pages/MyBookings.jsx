@@ -1,106 +1,85 @@
-
 import { useEffect, useState } from "react";
+
+import api from "../api/axios";
 import "../styles/my-bookings.css";
 
-const STORAGE_KEY = "spaceBookings";
-
-const initialBookings = [
-  {
-    id: 1,
-    resource: "Рабочее место №1",
-    date: "2026-12-09",
-    startTime: "10:00",
-    endTime: "12:00",
-    status: "confirmed",
-    comment: "",
-  },
-  {
-    id: 2,
-    resource: "Переговорная «Сириус»",
-    date: "2026-12-10",
-    startTime: "13:00",
-    endTime: "15:00",
-    status: "pending",
-    comment: "Нужен проектор",
-  },
-  {
-    id: 3,
-    resource: "Конференц-зал",
-    date: "2026-12-11",
-    startTime: "11:00",
-    endTime: "14:00",
-    status: "confirmed",
-    comment: "",
-  },
-  {
-    id: 4,
-    resource: "Переговорная «Орион»",
-    date: "2026-12-05",
-    startTime: "09:00",
-    endTime: "11:00",
-    status: "cancelled",
-    comment: "",
-  },
-];
-
 const statusLabels = {
-  confirmed: "Подтверждено",
-  pending: "Ожидает подтверждения",
+  active: "Активно",
   cancelled: "Отменено",
 };
 
 function formatDate(date) {
+  if (!date) return "";
+
   const [year, month, day] = date.split("-");
   return `${day}.${month}.${year}`;
 }
 
-function getSavedBookings() {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
+function getErrorMessage(error) {
+  const data = error.response?.data;
 
-    if (saved) {
-      const parsed = JSON.parse(saved);
-
-      if (Array.isArray(parsed)) {
-        return parsed;
-      }
-    }
-  } catch (error) {
-    console.error("Не удалось прочитать бронирования:", error);
+  if (typeof data?.detail === "string") {
+    return data.detail;
   }
 
-  return initialBookings;
+  return "Не удалось выполнить операцию. Попробуйте ещё раз.";
 }
 
 function MyBookings() {
-  const [bookings, setBookings] = useState(getSavedBookings);
+  const [bookings, setBookings] = useState([]);
   const [filter, setFilter] = useState("all");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [cancelLoading, setCancelLoading] = useState(null);
 
+  // Получение бронирований с сервера
   useEffect(() => {
-    try {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify(bookings)
-      );
-    } catch (error) {
-      console.error("Не удалось сохранить бронирования:", error);
-    }
-  }, [bookings]);
+    async function fetchBookings() {
+      try {
+        setLoading(true);
+        setError("");
 
-  function cancelBooking(id) {
+        const response = await api.get("bookings/");
+
+        setBookings(response.data);
+      } catch (fetchError) {
+        console.error("Не удалось загрузить бронирования:", fetchError);
+        setError(getErrorMessage(fetchError));
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    fetchBookings();
+  }, []);
+
+  // Отмена бронирования через API
+  async function cancelBooking(id) {
     const confirmed = window.confirm(
       "Вы действительно хотите отменить это бронирование?"
     );
 
     if (!confirmed) return;
 
-    setBookings((currentBookings) =>
-      currentBookings.map((booking) =>
-        booking.id === id
-          ? { ...booking, status: "cancelled" }
-          : booking
-      )
-    );
+    try {
+      setCancelLoading(id);
+      setError("");
+
+      await api.post(`bookings/${id}/cancel/`);
+
+      setBookings((currentBookings) =>
+        currentBookings.map((booking) =>
+          booking.id === id
+            ? { ...booking, status: "cancelled" }
+            : booking
+        )
+      );
+    } catch (cancelError) {
+      console.error("Не удалось отменить бронирование:", cancelError);
+      setError(getErrorMessage(cancelError));
+    } finally {
+      setCancelLoading(null);
+    }
   }
 
   const filteredBookings = bookings.filter((booking) => {
@@ -133,14 +112,23 @@ function MyBookings() {
           className="bookings-filter"
         >
           <option value="all">Все бронирования</option>
-          <option value="confirmed">Подтверждённые</option>
-          <option value="pending">Ожидают подтверждения</option>
+          <option value="active">Активные</option>
           <option value="cancelled">Отменённые</option>
         </select>
       </div>
 
+      {error && (
+        <div className="booking-error">
+          {error}
+        </div>
+      )}
+
       <div className="bookings-list">
-        {filteredBookings.length > 0 ? (
+        {loading ? (
+          <div className="bookings-empty">
+            <h3>Загрузка бронирований...</h3>
+          </div>
+        ) : filteredBookings.length > 0 ? (
           filteredBookings.map((booking) => (
             <article className="booking-card" key={booking.id}>
               <div className="booking-card-main">
@@ -149,11 +137,17 @@ function MyBookings() {
                     <p className="booking-card-label">
                       ЗАБРОНИРОВАННЫЙ РЕСУРС
                     </p>
-                    <h3>{booking.resource}</h3>
+                    <h3>{booking.resource_name}</h3>
                   </div>
 
-                  <span className={`booking-status ${booking.status}`}>
-                    {statusLabels[booking.status]}
+                  <span
+                    className={`booking-status ${
+                      booking.status === "active"
+                        ? "confirmed"
+                        : "cancelled"
+                    }`}
+                  >
+                    {statusLabels[booking.status] || booking.status}
                   </span>
                 </div>
 
@@ -166,7 +160,7 @@ function MyBookings() {
                   <div>
                     <span>Время</span>
                     <strong>
-                      {booking.startTime} — {booking.endTime}
+                      {booking.start_time} — {booking.end_time}
                     </strong>
                   </div>
                 </div>
@@ -178,13 +172,16 @@ function MyBookings() {
                 )}
               </div>
 
-              {booking.status !== "cancelled" && (
+              {booking.status === "active" && (
                 <div className="booking-card-actions">
                   <button
                     className="cancel-booking-button"
                     onClick={() => cancelBooking(booking.id)}
+                    disabled={cancelLoading === booking.id}
                   >
-                    Отменить бронирование
+                    {cancelLoading === booking.id
+                      ? "Отмена..."
+                      : "Отменить бронирование"}
                   </button>
                 </div>
               )}
@@ -193,7 +190,11 @@ function MyBookings() {
         ) : (
           <div className="bookings-empty">
             <h3>Бронирований не найдено</h3>
-            <p>Для выбранного фильтра пока нет записей.</p>
+            <p>
+              {filter === "all"
+                ? "У вас пока нет бронирований."
+                : "Для выбранного фильтра пока нет записей."}
+            </p>
           </div>
         )}
       </div>

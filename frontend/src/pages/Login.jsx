@@ -1,34 +1,50 @@
-
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
+import api from "../api/axios";
 import "../styles/auth.css";
 
 function Login() {
   const navigate = useNavigate();
 
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
     setError("");
 
-    if (!email.trim() || !password.trim()) {
+    if (!username.trim() || !password.trim()) {
       setError("Заполните все поля.");
       return;
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setError("Введите корректный адрес электронной почты.");
-      return;
-    }
+    try {
+      setIsLoading(true);
 
-    // Демонстрационный вход.
-    // Позже здесь будет запрос к backend.
-    navigate("/catalog");
+      const response = await api.post("auth/login/", {
+        username: username.trim(),
+        password,
+      });
+
+      localStorage.setItem("token", response.data.token);
+      localStorage.setItem("user", JSON.stringify(response.data.user));
+
+      navigate("/catalog");
+    } catch (error) {
+      const data = error.response?.data;
+
+      if (data?.detail) {
+        setError(data.detail);
+      } else {
+        setError("Не удалось войти. Проверьте логин и пароль.");
+      }
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   return (
@@ -46,25 +62,21 @@ function Login() {
 
         <form className="auth-form" onSubmit={handleSubmit}>
           <div className="auth-field">
-            <label htmlFor="login-email">
-              Электронная почта
-            </label>
+            <label htmlFor="login-username">Логин</label>
 
             <input
-              id="login-email"
-              type="email"
-              placeholder="example@mail.com"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              autoComplete="email"
+              id="login-username"
+              type="text"
+              placeholder="Введите логин"
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              autoComplete="username"
               required
             />
           </div>
 
           <div className="auth-field">
-            <label htmlFor="login-password">
-              Пароль
-            </label>
+            <label htmlFor="login-password">Пароль</label>
 
             <div className="password-wrapper">
               <input
@@ -87,14 +99,14 @@ function Login() {
             </div>
           </div>
 
-          {error && (
-            <div className="auth-error">
-              {error}
-            </div>
-          )}
+          {error && <div className="auth-error">{error}</div>}
 
-          <button type="submit" className="auth-submit">
-            Войти
+          <button
+            type="submit"
+            className="auth-submit"
+            disabled={isLoading}
+          >
+            {isLoading ? "Вход..." : "Войти"}
           </button>
         </form>
 

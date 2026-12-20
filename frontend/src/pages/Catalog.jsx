@@ -1,71 +1,75 @@
-
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import api from "../api/axios";
 import "../styles/catalog.css";
-
-const resources = [
-  {
-    id: 1,
-    name: "Рабочее место №1",
-    type: "Рабочее место",
-    capacity: 1,
-  },
-  {
-    id: 2,
-    name: "Рабочее место №2",
-    type: "Рабочее место",
-    capacity: 1,
-  },
-  {
-    id: 3,
-    name: "Переговорная «Сириус»",
-    type: "Переговорная",
-    capacity: 6,
-  },
-  {
-    id: 4,
-    name: "Переговорная «Орион»",
-    type: "Переговорная",
-    capacity: 10,
-  },
-  {
-    id: 5,
-    name: "Конференц-зал",
-    type: "Зал",
-    capacity: 30,
-  },
-  {
-    id: 6,
-    name: "Лекционный зал",
-    type: "Зал",
-    capacity: 50,
-  },
-];
 
 function Catalog() {
   const navigate = useNavigate();
 
+  const [resources, setResources] = useState([]);
   const [search, setSearch] = useState("");
   const [selectedType, setSelectedType] = useState("Все");
   const [minCapacity, setMinCapacity] = useState("");
 
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  // Получение ресурсов с сервера
+  useEffect(() => {
+    async function fetchResources() {
+      try {
+        setIsLoading(true);
+        setError("");
+
+        const response = await api.get("resources/");
+
+        setResources(response.data);
+      } catch (error) {
+        console.error("Ошибка загрузки ресурсов:", error);
+
+        setError(
+          error.response?.data?.detail ||
+            "Не удалось загрузить каталог ресурсов."
+        );
+      } finally {
+        setIsLoading(false);
+      }
+    }
+
+    fetchResources();
+  }, []);
+
+  // Фильтрация ресурсов
   const filteredResources = resources.filter((resource) => {
     const matchesSearch = resource.name
       .toLowerCase()
       .includes(search.toLowerCase());
 
+    const typeMap = {
+      "Рабочее место": "workplace",
+      Переговорная: "meeting_room",
+      Зал: "hall",
+    };
+
     const matchesType =
-      selectedType === "Все" || resource.type === selectedType;
+      selectedType === "Все" ||
+      resource.type === typeMap[selectedType];
 
     const matchesCapacity =
-      minCapacity === "" || resource.capacity >= Number(minCapacity);
+      minCapacity === "" ||
+      resource.capacity >= Number(minCapacity);
 
     return matchesSearch && matchesType && matchesCapacity;
   });
 
+  // Переход к календарю выбранного ресурса
   function handleSelectResource(resource) {
     navigate("/calendar", {
-      state: { resource: resource.name },
+      state: {
+        resource: resource.name,
+        resourceId: resource.id,
+        selectedResource: resource,
+      },
     });
   }
 
@@ -125,35 +129,51 @@ function Catalog() {
         </div>
       </div>
 
-      <div className="resource-grid">
-        {filteredResources.length > 0 ? (
-          filteredResources.map((resource) => (
-            <article className="resource-card" key={resource.id}>
-              <div className="resource-card-top">
-                <span className="resource-type">{resource.type}</span>
-              </div>
+      {isLoading ? (
+        <div className="empty-results">
+          <p>Загружаем ресурсы...</p>
+        </div>
+      ) : error ? (
+        <div className="empty-results">
+          <h2>Не удалось загрузить каталог</h2>
+          <p>{error}</p>
+        </div>
+      ) : (
+        <div className="resource-grid">
+          {filteredResources.length > 0 ? (
+            filteredResources.map((resource) => (
+              <article className="resource-card" key={resource.id}>
+                <div className="resource-card-top">
+                  <span className="resource-type">
+                    {resource.type_display}
+                  </span>
+                </div>
 
-              <h2>{resource.name}</h2>
+                <h2>{resource.name}</h2>
 
-              <p className="resource-capacity">
-                Вместимость: {resource.capacity} человек
-              </p>
+                <p className="resource-capacity">
+                  Вместимость: {resource.capacity} человек
+                </p>
 
-              <button
-                className="resource-button"
-                onClick={() => handleSelectResource(resource)}
-              >
-                Выбрать ресурс
-              </button>
-            </article>
-          ))
-        ) : (
-          <div className="empty-results">
-            <h2>Ничего не найдено</h2>
-            <p>Попробуйте изменить параметры поиска.</p>
-          </div>
-        )}
-      </div>
+                <button
+                  className="resource-button"
+                  onClick={() => handleSelectResource(resource)}
+                  disabled={!resource.is_available}
+                >
+                  {resource.is_available
+                    ? "Выбрать ресурс"
+                    : "Недоступен"}
+                </button>
+              </article>
+            ))
+          ) : (
+            <div className="empty-results">
+              <h2>Ничего не найдено</h2>
+              <p>Попробуйте изменить параметры поиска.</p>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

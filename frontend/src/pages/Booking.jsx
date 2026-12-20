@@ -1,58 +1,8 @@
-
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
+import api from "../api/axios";
 import "../styles/booking.css";
-
-const STORAGE_KEY = "spaceBookings";
-
-const resources = [
-  { id: 1, name: "Рабочее место №1", capacity: 1 },
-  { id: 2, name: "Рабочее место №2", capacity: 1 },
-  { id: 3, name: "Переговорная «Сириус»", capacity: 6 },
-  { id: 4, name: "Переговорная «Орион»", capacity: 10 },
-  { id: 5, name: "Конференц-зал", capacity: 30 },
-  { id: 6, name: "Лекционный зал", capacity: 50 },
-];
-
-const initialBookings = [
-  {
-    id: 1,
-    resource: "Рабочее место №1",
-    date: "2026-12-09",
-    startTime: "10:00",
-    endTime: "12:00",
-    status: "confirmed",
-    comment: "",
-  },
-  {
-    id: 2,
-    resource: "Переговорная «Сириус»",
-    date: "2026-12-10",
-    startTime: "13:00",
-    endTime: "15:00",
-    status: "pending",
-    comment: "Нужен проектор",
-  },
-  {
-    id: 3,
-    resource: "Конференц-зал",
-    date: "2026-12-11",
-    startTime: "11:00",
-    endTime: "14:00",
-    status: "confirmed",
-    comment: "",
-  },
-  {
-    id: 4,
-    resource: "Переговорная «Орион»",
-    date: "2026-12-05",
-    startTime: "09:00",
-    endTime: "11:00",
-    status: "cancelled",
-    comment: "",
-  },
-];
 
 const timeOptions = [];
 
@@ -60,9 +10,7 @@ for (let hour = 8; hour <= 21; hour++) {
   for (const minute of ["00", "30"]) {
     if (hour === 21 && minute === "30") continue;
 
-    timeOptions.push(
-      `${String(hour).padStart(2, "0")}:${minute}`
-    );
+    timeOptions.push(`${String(hour).padStart(2, "0")}:${minute}`);
   }
 }
 
@@ -106,32 +54,35 @@ function parseDate(value) {
   return `${year}-${month}-${day}`;
 }
 
-function getSavedBookings() {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
+function getErrorMessage(error) {
+  const data = error.response?.data;
 
-    if (saved) {
-      const parsed = JSON.parse(saved);
-
-      if (Array.isArray(parsed)) {
-        return parsed;
-      }
-    }
-  } catch (error) {
-    console.error("Не удалось прочитать бронирования:", error);
+  if (!data) {
+    return "Не удалось связаться с сервером. Проверьте подключение.";
   }
 
-  return initialBookings;
+  if (typeof data.detail === "string") {
+    return data.detail;
+  }
+
+  if (typeof data === "object") {
+    const firstError = Object.values(data).flat()[0];
+
+    if (firstError) {
+      return String(firstError);
+    }
+  }
+
+  return "Не удалось создать бронирование. Попробуйте ещё раз.";
 }
 
 function Booking() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const incomingResource = location.state?.resource;
-
-  const initialResource =
-    resources.find((item) => item.name === incomingResource)?.id.toString() || "";
+  const [resources, setResources] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
 
   const incomingDate = location.state?.date || getToday();
 
@@ -139,7 +90,12 @@ function Booking() {
     ? incomingDate
     : getToday();
 
-  const [resource, setResource] = useState(initialResource);
+  const [resource, setResource] = useState(
+    location.state?.resourceId
+      ? String(location.state.resourceId)
+      : ""
+  );
+
   const [date, setDate] = useState(initialDate);
   const [dateDisplay, setDateDisplay] = useState(formatDate(initialDate));
 
@@ -154,11 +110,49 @@ function Booking() {
   const [comment, setComment] = useState("");
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    async function fetchResources() {
+      try {
+        const response = await api.get("resources/");
+        const loadedResources = response.data;
+
+        setResources(loadedResources);
+
+        // Если пользователь пришёл из каталога или календаря,
+        // выбираем переданный ресурс.
+        if (location.state?.resourceId) {
+          const exists = loadedResources.some(
+            (item) => item.id === Number(location.state.resourceId)
+          );
+
+          if (exists) {
+            setResource(String(location.state.resourceId));
+          }
+        } else if (location.state?.resource) {
+          const foundResource = loadedResources.find(
+            (item) => item.name === location.state.resource
+          );
+
+          if (foundResource) {
+            setResource(String(foundResource.id));
+          }
+        }
+      } catch (fetchError) {
+        console.error("Не удалось загрузить ресурсы:", fetchError);
+        setError("Не удалось загрузить список ресурсов.");
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    fetchResources();
+  }, [location.state]);
+
   const selectedResource = resources.find(
     (item) => item.id === Number(resource)
   );
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
 
     setError("");
@@ -183,28 +177,25 @@ function Booking() {
       return;
     }
 
-    const currentBookings = getSavedBookings();
-
-    const newBooking = {
-      id: Date.now(),
-      resource: selectedResource.name,
+    const bookingData = {
+      resource: Number(resource),
       date,
-      startTime,
-      endTime,
-      status: "pending",
+      start_time: startTime,
+      end_time: endTime,
       comment: comment.trim(),
     };
 
     try {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify([...currentBookings, newBooking])
-      );
+      setSubmitting(true);
+
+      await api.post("bookings/", bookingData);
 
       navigate("/my-bookings");
-    } catch (storageError) {
-      console.error("Не удалось сохранить бронирование:", storageError);
-      setError("Не удалось сохранить бронирование. Попробуйте ещё раз.");
+    } catch (bookingError) {
+      console.error("Ошибка создания бронирования:", bookingError);
+      setError(getErrorMessage(bookingError));
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -233,8 +224,11 @@ function Booking() {
                 value={resource}
                 onChange={(event) => setResource(event.target.value)}
                 required
+                disabled={loading}
               >
-                <option value="">Выберите ресурс</option>
+                <option value="">
+                  {loading ? "Загрузка ресурсов..." : "Выберите ресурс"}
+                </option>
 
                 {resources.map((item) => (
                   <option key={item.id} value={item.id}>
@@ -357,8 +351,12 @@ function Booking() {
             </div>
           )}
 
-          <button type="submit" className="booking-submit">
-            Забронировать
+          <button
+            type="submit"
+            className="booking-submit"
+            disabled={loading || submitting || resources.length === 0}
+          >
+            {submitting ? "Отправка..." : "Забронировать"}
           </button>
         </form>
 

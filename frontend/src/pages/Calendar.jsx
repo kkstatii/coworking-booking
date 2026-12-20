@@ -1,5 +1,4 @@
-
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import FullCalendar from "@fullcalendar/react";
@@ -12,49 +11,8 @@ import "@fullcalendar/react/skeleton.css";
 import "@fullcalendar/react/themes/classic/theme.css";
 import "@fullcalendar/react/themes/classic/palette.css";
 
+import api from "../api/axios";
 import "../styles/calendar.css";
-
-const resources = [
-  "Рабочее место №1",
-  "Рабочее место №2",
-  "Переговорная «Сириус»",
-  "Переговорная «Орион»",
-  "Конференц-зал",
-  "Лекционный зал",
-];
-
-const events = [
-  {
-    title: "Занято",
-    resource: "Рабочее место №1",
-    start: "2026-12-09T10:00:00",
-    end: "2026-12-09T12:00:00",
-  },
-  {
-    title: "Занято",
-    resource: "Переговорная «Сириус»",
-    start: "2026-12-09T10:00:00",
-    end: "2026-12-09T12:00:00",
-  },
-  {
-    title: "Занято",
-    resource: "Переговорная «Сириус»",
-    start: "2026-12-09T14:00:00",
-    end: "2026-12-09T16:00:00",
-  },
-  {
-    title: "Занято",
-    resource: "Конференц-зал",
-    start: "2026-12-10T11:00:00",
-    end: "2026-12-10T14:00:00",
-  },
-  {
-    title: "Занято",
-    resource: "Переговорная «Орион»",
-    start: "2026-12-11T09:00:00",
-    end: "2026-12-11T11:00:00",
-  },
-];
 
 function formatTime(date) {
   return date.toLocaleTimeString("ru-RU", {
@@ -71,27 +29,130 @@ function formatDate(date) {
   return `${day}.${month}.${year}`;
 }
 
+function formatApiDate(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
 function Calendar() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const initialResource = resources.includes(location.state?.resource)
-    ? location.state.resource
-    : resources[0];
+  const [resources, setResources] = useState([]);
+  const [selectedResourceId, setSelectedResourceId] = useState(
+    location.state?.resourceId || ""
+  );
 
-  const [selectedResource, setSelectedResource] = useState(initialResource);
+  const [events, setEvents] = useState([]);
+
+  const [isLoadingResources, setIsLoadingResources] = useState(true);
+  const [isLoadingEvents, setIsLoadingEvents] = useState(false);
+  const [error, setError] = useState("");
+
+  const [calendarDate, setCalendarDate] = useState(null);
+  const [calendarView, setCalendarView] = useState("week");
+
   const [showCalendar, setShowCalendar] = useState(false);
   const [selectionStart, setSelectionStart] = useState(null);
   const [selectedSlot, setSelectedSlot] = useState(null);
   const [selectionMessage, setSelectionMessage] = useState("");
 
-  const filteredEvents = events.filter(
-    (event) => event.resource === selectedResource
-  );
+  const selectedResource =
+    resources.find(
+      (resource) => String(resource.id) === String(selectedResourceId)
+    ) || resources[0];
+
+  // Загрузка ресурсов из базы данных
+  useEffect(() => {
+    async function fetchResources() {
+      try {
+        setIsLoadingResources(true);
+
+        const response = await api.get("resources/");
+
+        const loadedResources = response.data;
+
+        setResources(loadedResources);
+
+        // Сохраняем выбранный ресурс из каталога
+        const resourceFromNavigation = loadedResources.find(
+          (resource) =>
+            String(resource.id) === String(location.state?.resourceId) ||
+            resource.name === location.state?.resource
+        );
+
+        if (resourceFromNavigation) {
+          setSelectedResourceId(resourceFromNavigation.id);
+        } else if (loadedResources.length > 0) {
+          setSelectedResourceId(loadedResources[0].id);
+        }
+      } catch (error) {
+        console.error("Ошибка загрузки ресурсов:", error);
+
+        setError("Не удалось загрузить список ресурсов.");
+      } finally {
+        setIsLoadingResources(false);
+      }
+    }
+
+    fetchResources();
+  }, []);
+
+  // Загрузка занятых интервалов из календаря Django
+  useEffect(() => {
+    if (!calendarDate || !selectedResourceId || !showCalendar) {
+      return;
+    }
+
+    async function fetchEvents() {
+      try {
+        setIsLoadingEvents(true);
+        setError("");
+
+        const response = await api.get("calendar/", {
+          params: {
+            view: calendarView,
+            date: calendarDate,
+            resource: selectedResourceId,
+          },
+        });
+
+        const loadedEvents = response.data.map((event) => ({
+          id: event.id,
+          title: "Занято",
+          start: event.start,
+          end: event.end,
+          resource: event.resource_name,
+        }));
+
+        setEvents(loadedEvents);
+      } catch (error) {
+        console.error("Ошибка загрузки календаря:", error);
+
+        setError(
+          error.response?.data?.detail ||
+            "Не удалось загрузить расписание."
+        );
+
+        setEvents([]);
+      } finally {
+        setIsLoadingEvents(false);
+      }
+    }
+
+    fetchEvents();
+  }, [calendarDate, calendarView, selectedResourceId, showCalendar]);
+
+  // Занятые интервалы выбранного ресурса
+  const filteredEvents = events;
 
   // Смена ресурса
   function handleResourceChange(event) {
-    setSelectedResource(event.target.value);
+    setSelectedResourceId(event.target.value);
+
     setSelectedSlot(null);
     setSelectionStart(null);
     setSelectionMessage("");
@@ -102,75 +163,81 @@ function Calendar() {
     setShowCalendar(true);
   }
 
+  // Обновление даты и вида календаря
+  function handleDatesSet(info) {
+    setCalendarDate(formatApiDate(info.view.currentStart));
+
+    setCalendarView(
+      info.view.type === "timeGridDay" ? "day" : "week"
+    );
+  }
+
   // Выбор интервала двумя кликами
   function handleDateClick(info) {
     if (info.view.type === "dayGridMonth") {
-        return;
+      return;
     }
 
     const clickedTime = info.date;
 
     // Проверяем, не занято ли выбранное время
     const occupied = filteredEvents.some((event) => {
-        const start = new Date(event.start);
-        const end = new Date(event.end);
+      const start = new Date(event.start);
+      const end = new Date(event.end);
 
-        return clickedTime >= start && clickedTime < end;
+      return clickedTime >= start && clickedTime < end;
     });
 
     if (occupied) {
-        setSelectionMessage(
+      setSelectionMessage(
         "Это время уже занято. Выберите свободное время."
-        );
-        return;
+      );
+      return;
     }
 
     // Первый клик — начало интервала
     if (!selectionStart) {
-        setSelectionStart(clickedTime);
-        setSelectedSlot(null);
-        setSelectionMessage("Теперь выберите время окончания.");
-        return;
+      setSelectionStart(clickedTime);
+      setSelectedSlot(null);
+      setSelectionMessage("Теперь выберите время окончания.");
+      return;
     }
 
     // Второй клик — конец выбранной ячейки
     const clickedEnd = new Date(
-        clickedTime.getTime() + 30 * 60000
+      clickedTime.getTime() + 30 * 60000
     );
 
-    // Проверяем правильность времени окончания
     if (clickedEnd <= selectionStart) {
-        setSelectionMessage(
+      setSelectionMessage(
         "Время окончания должно быть позже начала."
-        );
-        return;
+      );
+      return;
     }
 
     // Проверяем пересечение с занятыми интервалами
     const overlaps = filteredEvents.some((event) => {
-        const start = new Date(event.start);
-        const end = new Date(event.end);
+      const start = new Date(event.start);
+      const end = new Date(event.end);
 
-        return selectionStart < end && clickedEnd > start;
+      return selectionStart < end && clickedEnd > start;
     });
 
     if (overlaps) {
-        setSelectionMessage(
+      setSelectionMessage(
         "Выбранный интервал пересекается с занятым временем."
-        );
-        return;
+      );
+      return;
     }
 
-    // Сохраняем выбранный интервал
     setSelectedSlot({
-        start: selectionStart,
-        end: clickedEnd,
+      start: selectionStart,
+      end: clickedEnd,
     });
 
     setSelectionStart(null);
     setSelectionMessage("");
   }
-
 
   // Подсказка при наведении на занятое время
   function handleEventDidMount(info) {
@@ -185,7 +252,7 @@ function Calendar() {
     }
   }
 
-  // Подсветка конкретного времени при наведении
+  // Подсветка времени при наведении
   function handleDayLaneDidMount(info) {
     const lane = info.el;
 
@@ -203,7 +270,6 @@ function Calendar() {
         return;
       }
 
-      // В календаре 26 интервалов по 30 минут
       const slotCount = 26;
       const slotHeight = rect.height / slotCount;
 
@@ -239,24 +305,21 @@ function Calendar() {
   }
 
   // Переход к форме бронирования
-  
   function handleContinue() {
-    if (!selectedSlot) return;
-
-    const year = selectedSlot.start.getFullYear();
-    const month = String(selectedSlot.start.getMonth() + 1).padStart(2, "0");
-    const day = String(selectedSlot.start.getDate()).padStart(2, "0");
+    if (!selectedSlot || !selectedResource) {
+      return;
+    }
 
     navigate("/booking", {
-        state: {
-        resource: selectedResource,
-        date: `${year}-${month}-${day}`,
+      state: {
+        resource: selectedResource.name,
+        resourceId: selectedResource.id,
+        date: formatApiDate(selectedSlot.start),
         startTime: formatTime(selectedSlot.start),
         endTime: formatTime(selectedSlot.end),
-        },
+      },
     });
   }
-
 
   // События для подсветки выбранного времени
   const selectionEvents = [];
@@ -283,6 +346,25 @@ function Calendar() {
     });
   }
 
+  if (isLoadingResources) {
+    return (
+      <div className="calendar-page">
+        <p>Загружаем ресурсы...</p>
+      </div>
+    );
+  }
+
+  if (resources.length === 0) {
+    return (
+      <div className="calendar-page">
+        <h2>Нет доступных ресурсов</h2>
+        <p>
+          Добавьте ресурсы через панель администратора.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="calendar-page">
       <div className="calendar-heading">
@@ -302,12 +384,12 @@ function Calendar() {
 
         <select
           id="calendar-resource"
-          value={selectedResource}
+          value={selectedResourceId}
           onChange={handleResourceChange}
         >
           {resources.map((resource) => (
-            <option key={resource} value={resource}>
-              {resource}
+            <option key={resource.id} value={resource.id}>
+              {resource.name}
             </option>
           ))}
         </select>
@@ -347,6 +429,18 @@ function Calendar() {
             </p>
           )}
 
+          {error && (
+            <p className="calendar-selection-message">
+              {error}
+            </p>
+          )}
+
+          {isLoadingEvents && (
+            <p className="calendar-hint">
+              Загружаем расписание...
+            </p>
+          )}
+
           <div className="calendar-layout">
             <div className="calendar-container">
               <FullCalendar
@@ -357,7 +451,6 @@ function Calendar() {
                   interactionPlugin,
                 ]}
                 initialView="timeGridWeek"
-                initialDate="2026-12-09"
                 firstDay={1}
                 headerToolbar={{
                   left: "prev,next today",
@@ -365,6 +458,7 @@ function Calendar() {
                   right: "dayGridMonth,timeGridWeek,timeGridDay",
                 }}
                 events={[...filteredEvents, ...selectionEvents]}
+                datesSet={handleDatesSet}
                 dateClick={handleDateClick}
                 selectable={false}
                 eventDidMount={handleEventDidMount}
@@ -372,7 +466,7 @@ function Calendar() {
                 dayLaneWillUnmount={handleDayLaneWillUnmount}
                 eventClick={() =>
                   setSelectionMessage(
-                    `Это время занято для ресурса «${selectedResource}».`
+                    `Это время занято для ресурса «${selectedResource.name}».`
                   )
                 }
                 slotMinTime="08:00:00"
@@ -399,7 +493,7 @@ function Calendar() {
 
                 <div className="booking-summary-item">
                   <span>Ресурс</span>
-                  <strong>{selectedResource}</strong>
+                  <strong>{selectedResource.name}</strong>
                 </div>
 
                 <div className="booking-summary-item">
@@ -445,7 +539,8 @@ function Calendar() {
 
           {selectionStart && (
             <p className="calendar-hint">
-              Начало: {formatTime(selectionStart)}. Теперь выберите окончание.
+              Начало: {formatTime(selectionStart)}.
+              Теперь выберите окончание.
             </p>
           )}
         </>

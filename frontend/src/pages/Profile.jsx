@@ -1,22 +1,53 @@
-
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
+import api from "../api/axios";
 import "../styles/profile.css";
 
 function Profile() {
   const navigate = useNavigate();
 
   const [user, setUser] = useState({
-    firstName: "Александр",
-    lastName: "Иванов",
-    email: "alexander@example.com",
-    phone: "+7 (900) 123-45-67",
+    username: "",
+    first_name: "",
+    is_admin: false,
   });
 
-  const [formData, setFormData] = useState(user);
+  const [formData, setFormData] = useState({
+    first_name: "",
+  });
+
+  const [loading, setLoading] = useState(true);
   const [isEditing, setIsEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState("");
+  const [error, setError] = useState("");
+
+  // Получение данных профиля с сервера
+  useEffect(() => {
+    async function fetchProfile() {
+      try {
+        setLoading(true);
+        setError("");
+
+        const response = await api.get("auth/me/");
+
+        setUser(response.data);
+        setFormData({
+          first_name: response.data.first_name || "",
+        });
+
+        localStorage.setItem("user", JSON.stringify(response.data));
+      } catch (profileError) {
+        console.error("Не удалось загрузить профиль:", profileError);
+        setError("Не удалось загрузить данные профиля.");
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    fetchProfile();
+  }, []);
 
   function handleChange(event) {
     const { name, value } = event.target;
@@ -27,20 +58,60 @@ function Profile() {
     }));
 
     setSuccess("");
+    setError("");
   }
 
-  function handleSave(event) {
+  // Сохранение имени через API
+  async function handleSave(event) {
     event.preventDefault();
 
-    setUser(formData);
-    setIsEditing(false);
-    setSuccess("Изменения успешно сохранены!");
+    if (!formData.first_name.trim()) {
+      setError("Введите имя.");
+      return;
+    }
+
+    try {
+      setSaving(true);
+      setError("");
+      setSuccess("");
+
+      const response = await api.patch("auth/me/", {
+        first_name: formData.first_name.trim(),
+      });
+
+      setUser(response.data);
+
+      setFormData({
+        first_name: response.data.first_name || "",
+      });
+
+      localStorage.setItem("user", JSON.stringify(response.data));
+
+      setIsEditing(false);
+      setSuccess("Изменения успешно сохранены!");
+    } catch (saveError) {
+      console.error("Не удалось сохранить профиль:", saveError);
+
+      const message = saveError.response?.data?.detail;
+
+      setError(
+        typeof message === "string"
+          ? message
+          : "Не удалось сохранить изменения. Попробуйте ещё раз."
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
   function handleCancel() {
-    setFormData(user);
+    setFormData({
+      first_name: user.first_name || "",
+    });
+
     setIsEditing(false);
     setSuccess("");
+    setError("");
   }
 
   function handleLogout() {
@@ -49,8 +120,25 @@ function Profile() {
     );
 
     if (confirmed) {
+      localStorage.removeItem("token");
+      localStorage.removeItem("user");
+
       navigate("/login");
     }
+  }
+
+  if (loading) {
+    return (
+      <div className="profile-page">
+        <div className="profile-heading">
+          <p className="page-label">ЛИЧНЫЙ КАБИНЕТ</p>
+          <h1>Профиль пользователя</h1>
+          <p className="page-description">
+            Загрузка данных профиля...
+          </p>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -67,13 +155,13 @@ function Profile() {
         <section className="profile-card">
           <div className="profile-user">
             <div className="profile-avatar">
-              {user.firstName.charAt(0)}
-              {user.lastName.charAt(0)}
+              {user.first_name?.charAt(0).toUpperCase() ||
+                user.username?.charAt(0).toUpperCase()}
             </div>
 
             <div>
-              <h2>{user.firstName} {user.lastName}</h2>
-              <p>{user.email}</p>
+              <h2>{user.first_name || user.username}</h2>
+              <p>@{user.username}</p>
             </div>
           </div>
 
@@ -87,7 +175,11 @@ function Profile() {
                 <button
                   type="button"
                   className="profile-edit-button"
-                  onClick={() => setIsEditing(true)}
+                  onClick={() => {
+                    setIsEditing(true);
+                    setSuccess("");
+                    setError("");
+                  }}
                 >
                   Редактировать
                 </button>
@@ -96,52 +188,35 @@ function Profile() {
 
             <div className="profile-fields">
               <div className="profile-field">
-                <label htmlFor="firstName">Имя</label>
+                <label htmlFor="first_name">Имя</label>
+
                 <input
-                  id="firstName"
-                  name="firstName"
-                  value={formData.firstName}
+                  id="first_name"
+                  name="first_name"
+                  value={formData.first_name}
                   onChange={handleChange}
-                  disabled={!isEditing}
+                  disabled={!isEditing || saving}
                   required
                 />
               </div>
 
               <div className="profile-field">
-                <label htmlFor="lastName">Фамилия</label>
+                <label htmlFor="username">Логин</label>
+
                 <input
-                  id="lastName"
-                  name="lastName"
-                  value={formData.lastName}
-                  onChange={handleChange}
-                  disabled={!isEditing}
-                  required
+                  id="username"
+                  name="username"
+                  value={user.username}
+                  disabled
                 />
               </div>
 
               <div className="profile-field">
-                <label htmlFor="email">Электронная почта</label>
-                <input
-                  id="email"
-                  name="email"
-                  type="email"
-                  value={formData.email}
-                  onChange={handleChange}
-                  disabled={!isEditing}
-                  required
-                />
-              </div>
+                <label>Тип аккаунта</label>
 
-              <div className="profile-field">
-                <label htmlFor="phone">Телефон</label>
                 <input
-                  id="phone"
-                  name="phone"
-                  type="tel"
-                  value={formData.phone}
-                  onChange={handleChange}
-                  disabled={!isEditing}
-                  required
+                  value={user.is_admin ? "Администратор" : "Пользователь"}
+                  disabled
                 />
               </div>
             </div>
@@ -152,16 +227,27 @@ function Profile() {
               </div>
             )}
 
+            {error && (
+              <div className="booking-error">
+                {error}
+              </div>
+            )}
+
             {isEditing && (
               <div className="profile-actions">
-                <button type="submit" className="profile-save-button">
-                  Сохранить изменения
+                <button
+                  type="submit"
+                  className="profile-save-button"
+                  disabled={saving}
+                >
+                  {saving ? "Сохранение..." : "Сохранить изменения"}
                 </button>
 
                 <button
                   type="button"
                   className="profile-cancel-button"
                   onClick={handleCancel}
+                  disabled={saving}
                 >
                   Отмена
                 </button>

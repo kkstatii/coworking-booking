@@ -171,7 +171,7 @@ def booking_cancel(request, pk):
     )
 
 WORK_START = time(8, 0)
-WORK_END = time(22, 0)
+WORK_END = time(21, 0)
 
 
 def parse_date(value):
